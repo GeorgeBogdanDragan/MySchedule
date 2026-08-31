@@ -1,38 +1,50 @@
-# Codex task — MySchedule
+# Prompt pentru Codex — MySchedule
 
-The complete MySchedule Flutter source is stored in `.codex_payload/chunk_00` through `.codex_payload/chunk_04` as consecutive Base64 chunks of a ZIP archive.
+Lucrează direct în acest repository și finalizează/build-uiește aplicația Flutter `MySchedule` pentru Android.
 
-Before doing anything else:
+## Funcționalitate obligatorie deja implementată — NU o elimina
+1. Android-first, Flutter + Material 3, UI în română.
+2. Funcționare complet offline.
+3. Paritatea săptămânii calculată din data de început a semestrului și setarea „Săptămâna 1 = pară/impară”.
+4. Activitate: disciplină, specializare, an, tip, zi, start, end, sală, toate/pară/impară, observații.
+5. Detectare suprapuneri înainte de salvare.
+6. Notificări: Oprit / 5 / 10 minute. NICIODATĂ >10 minute înainte.
+7. SharedPreferences pentru V1; fără backend/cloud.
+8. Dark mode automat + accent mov MySchedule (#7C4DFF / #9B7BFF dark).
+9. Receiver-ele pentru notificări după reboot trebuie păstrate.
+10. Widget Android mov implementat cu `home_widget`:
+   - 2×2: următoarea oră, disciplină, sală, status.
+   - 4×2: interval, disciplină, sală, specializare/an, Săpt. X + PARĂ/IMPARĂ.
+   - tap pe widget deschide ecranul Azi.
+   - butoane de pin în Setări.
 
-```bash
-cat .codex_payload/chunk_00 .codex_payload/chunk_01 .codex_payload/chunk_02 .codex_payload/chunk_03 .codex_payload/chunk_04 | base64 -d > /tmp/MySchedule.zip
-unzip -o /tmp/MySchedule.zip -d /tmp/myschedule_src
-cp -a /tmp/myschedule_src/MySchedule/. .
-rm -rf .codex_payload MySchedule_Codex_Widget_Purple_v1.1.zip
-```
+## Fișiere importante widget
+- `lib/services/widget_service.dart`
+- `android/app/src/main/kotlin/ro/myschedule/myschedule/MyScheduleWidgetProviders.kt`
+- `android/app/src/main/res/layout/myschedule_widget_small.xml`
+- `android/app/src/main/res/layout/myschedule_widget_medium.xml`
+- `android/app/src/main/res/xml/myschedule_widget_small_info.xml`
+- `android/app/src/main/res/xml/myschedule_widget_medium_info.xml`
+- `android/app/src/main/res/drawable/myschedule_widget_bg.xml`
+- `android/app/src/main/res/drawable/myschedule_badge_bg.xml`
+- `android/app/src/main/AndroidManifest.xml`
 
-Then complete any missing Flutter Android scaffolding without deleting the custom files under `android/app/src/main/`.
+## Primul task Codex
+1. Verifică dacă scaffolding-ul Flutter Android este complet. Dacă nu, completează-l cu:
+   `flutter create --platforms=android --org ro.myschedule --project-name myschedule .`
+   Nu pierde fișierele custom de widget din `android/app/src/main/`.
+2. Confirmă că namespace/applicationId și package-ul Kotlin sunt compatibile cu `ro.myschedule.myschedule`.
+3. Rulează `flutter pub get`.
+4. Configurează core library desugaring cerut de `flutter_local_notifications` în `android/app/build.gradle.kts` sau echivalentul Groovy, păstrând Java/Kotlin toolchain-ul generat de Flutter.
+5. Rulează `flutter analyze` și repară toate erorile.
+6. Rulează `flutter test` și repară testele.
+7. Build: `flutter build apk --release`.
+8. Confirmă că în APK sunt înregistrate ambele AppWidgetProvider-e și că aplicația pornește pe Android.
 
-Requirements that MUST remain intact:
-- Android-first Flutter app named MySchedule, Romanian UI, offline-first/no backend/login/Firebase.
-- Material 3, automatic dark mode, purple theme.
-- Screens: Azi, Săptămână, Orar, Setări, Add/Edit class.
-- Semester week number and PARĂ/IMPARĂ calculated from semester start and configured week-1 parity.
-- Class fields: discipline, specialization, year/program, activity type, weekday, start/end, room, all/even/odd, notes.
-- Conflict detection.
-- Notifications may be OFF, 5 min or 10 min only. NEVER schedule a class notification more than 10 minutes before start.
-- Preserve Android notification reboot receivers.
-- Preserve purple Android widgets 2×2 and 4×2 and `home_widget` integration. Tapping widget opens Azi.
-- Package/namespace compatibility: `ro.myschedule.myschedule`.
-- Configure core library desugaring required by `flutter_local_notifications` while retaining the current Flutter template Java toolchain.
-
-After reconstruction run:
-
-```bash
-flutter pub get
-flutter analyze
-flutter test
-flutter build apk --release
-```
-
-Fix build/analyzer/test errors while preserving the requirements above. Confirm both AppWidgetProviders are packaged and Android launches. The desired output is a working release APK at `build/app/outputs/flutter-apk/app-release.apk`.
+## Reguli de produs
+- Nu introduce login, cont, Firebase sau cloud în V1.
+- Nu schimba notificările peste 10 minute.
+- Nu elimina tema mov.
+- Nu transforma widgetul în WebView/Flutter view; păstrează widget Android nativ prin `home_widget`.
+- Dacă launcher-ul nu permite pin programatic, butonul poate eșua silențios/afișa mesaj, dar widgetul trebuie să rămână disponibil în selectorul Android de widgeturi.
+- Prioritate: build stabil pe Android modern (Samsung/One UI inclusiv Android 16), apoi polish.
