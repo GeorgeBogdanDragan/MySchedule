@@ -182,17 +182,29 @@ private object MyScheduleWidgetRenderer {
 class MyScheduleSmallWidgetProvider : HomeWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray, widgetData: SharedPreferences) {
         appWidgetIds.forEach { id ->
-            appWidgetManager.updateAppWidget(id, MyScheduleWidgetRenderer.render(context, widgetData, R.layout.myschedule_widget_small, false))
+            val views = try {
+                MyScheduleWidgetRenderer.render(context, widgetData, R.layout.myschedule_widget_small, false)
+            } catch (e: Exception) {
+                android.util.Log.e("MySchedule", "widget", e)
+                RemoteViews(context.packageName, R.layout.myschedule_widget_small)
+            }
+            appWidgetManager.updateAppWidget(id, views)
         }
-        MyScheduleWidgetRenderer.scheduleRefresh(context, widgetData)
+        try { MyScheduleWidgetRenderer.scheduleRefresh(context, widgetData) } catch (_: Exception) {}
     }
 }
 
 class MyScheduleMediumWidgetProvider : HomeWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray, widgetData: SharedPreferences) {
         appWidgetIds.forEach { id ->
-            appWidgetManager.updateAppWidget(id, MyScheduleWidgetRenderer.render(context, widgetData, R.layout.myschedule_widget_medium, true))
+            val views = try {
+                MyScheduleWidgetRenderer.render(context, widgetData, R.layout.myschedule_widget_medium, true)
+            } catch (e: Exception) {
+                android.util.Log.e("MySchedule", "widget", e)
+                RemoteViews(context.packageName, R.layout.myschedule_widget_medium)
+            }
+            appWidgetManager.updateAppWidget(id, views)
         }
-        MyScheduleWidgetRenderer.scheduleRefresh(context, widgetData)
+        try { MyScheduleWidgetRenderer.scheduleRefresh(context, widgetData) } catch (_: Exception) {}
     }
 }
