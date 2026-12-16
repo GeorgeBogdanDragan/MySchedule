@@ -31,7 +31,7 @@ String examRoleLabel(ExamRole r) => switch (r) {
   ExamRole.assistant => 'asistent',
 };
 
-bool isEvaluation(SpecialKind k) =>
+bool isEvaluationKindOf(SpecialKind k) =>
     k == SpecialKind.exam ||
     k == SpecialKind.verification ||
     k == SpecialKind.colloquium ||

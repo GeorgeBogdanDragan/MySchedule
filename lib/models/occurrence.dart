@@ -43,7 +43,7 @@ class Occurrence {
   bool get isEvaluation =>
       special != null && isEvaluationKind(special!.kind);
 
-  static bool isEvaluationKind(SpecialKind k) => isEvaluation(k);
+  static bool isEvaluationKind(SpecialKind k) => isEvaluationKindOf(k);
 }
 
 String activityTypeLabel(ActivityType t) => switch (t) {
