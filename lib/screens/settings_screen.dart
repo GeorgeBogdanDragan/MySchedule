@@ -380,6 +380,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ],
         ),
+        const SizedBox(height: 32),
+        Center(
+          child: Text(
+            '© 2026 George Bogdan Drăgan\nMySchedule · Toate drepturile rezervate.',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+          ),
+        ),
       ],
     );
   }

@@ -75,3 +75,7 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk
 
 ## Widget pe Samsung
 După instalare: long-press pe Home Screen -> **Widgets** -> **MySchedule** -> alege 2×2 sau 4×2. Alternativ, în MySchedule -> **Setări -> Widget Android** și folosește butonul de pin dacă launcher-ul îl suportă.
+
+## Drepturi de autor
+
+© 2026 George Bogdan Drăgan. Toate drepturile rezervate. Vezi [LICENSE](LICENSE).
