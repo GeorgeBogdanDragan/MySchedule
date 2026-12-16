@@ -1,7 +1,7 @@
 name: myschedule
 description: Orar universitar personal, offline, cu saptamani pare/impare si notificari locale.
 publish_to: 'none'
-version: 1.1.0+2
+version: 1.2.0+2
 
 environment:
   sdk: '>=3.8.0 <4.0.0'
@@ -19,6 +19,8 @@ dependencies:
   timezone: ^0.10.1
   flutter_timezone: ^5.1.0
   home_widget: ^0.9.3
+  http: ^1.2.2
+  workmanager: ^0.10.10
 
 dev_dependencies:
   flutter_test:

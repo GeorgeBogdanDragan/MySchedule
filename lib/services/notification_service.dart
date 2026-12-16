@@ -10,7 +10,7 @@ class NotificationService {
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
 
-  Future<void> initialize() async {
+  Future<void> initialize({bool requestPermission = true}) async {
     tzdata.initializeTimeZones();
     try {
       final info = await FlutterTimezone.getLocalTimezone();
@@ -23,6 +23,7 @@ class NotificationService {
     const settings = InitializationSettings(android: android);
     await _plugin.initialize(settings: settings);
 
+    if (!requestPermission) return;
     await _plugin
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin

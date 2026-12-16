@@ -4,6 +4,7 @@ import '../models/holiday_period.dart';
 import '../models/semester_settings.dart';
 import '../services/app_state.dart';
 import '../services/widget_service.dart';
+import '../services/update_service.dart';
 
 class SettingsScreen extends StatefulWidget {
   final AppState state;
@@ -15,10 +16,126 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   late SemesterSettings draft;
+  final _keyCtrl = TextEditingController();
+  String _updateMsg = '';
+  int _build = 0;
+
   @override
   void initState() {
     super.initState();
     draft = widget.state.semester;
+    _keyCtrl.text = widget.state.syncKey ?? '';
+    widget.state.addListener(_onState);
+    UpdateService.currentBuild().then((b) {
+      if (mounted) setState(() => _build = b);
+    });
+  }
+
+  void _onState() {
+    if (!mounted) return;
+    setState(() {
+      // După o sincronizare, setările semestrului pot veni din cloud.
+      if (!widget.state.syncing) draft = widget.state.semester;
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.state.removeListener(_onState);
+    _keyCtrl.dispose();
+    super.dispose();
+  }
+
+  Widget _syncSection(BuildContext context) {
+    final st = widget.state;
+    final on = st.syncKey != null;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(on ? Icons.cloud_done_outlined : Icons.cloud_off_outlined),
+                const SizedBox(width: 8),
+                Text(
+                  'Sincronizare cu laptopul',
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Scrie cheia personală din pagina de orar de pe laptop. Orarul se actualizează singur pe telefon și în widget.',
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _keyCtrl,
+              decoration: const InputDecoration(labelText: 'Cheie de sincronizare'),
+              autocorrect: false,
+              enableSuggestions: false,
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  onPressed: st.syncing
+                      ? null
+                      : () => st.setSyncKey(_keyCtrl.text),
+                  icon: const Icon(Icons.link),
+                  label: const Text('Salvează cheia'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: st.syncing || !on ? null : st.syncNow,
+                  icon: const Icon(Icons.sync),
+                  label: Text(st.syncing ? 'Se sincronizează…' : 'Sincronizează acum'),
+                ),
+              ],
+            ),
+            if (st.syncStatus.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(st.syncStatus),
+            ],
+            const Divider(height: 28),
+            Text('Versiunea aplicației: build $_build'),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _checkUpdate,
+              icon: const Icon(Icons.system_update_alt),
+              label: const Text('Verifică actualizări'),
+            ),
+            if (_updateMsg.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(_updateMsg),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _checkUpdate() async {
+    setState(() => _updateMsg = 'Verific…');
+    try {
+      final info = await UpdateService.check();
+      if (info == null) {
+        setState(() => _updateMsg = 'Ai deja ultima versiune.');
+        return;
+      }
+      setState(() => _updateMsg = 'Se descarcă build ${info.versionCode}…');
+      final r = await UpdateService.install(info.url);
+      setState(() => _updateMsg = r == 'ok'
+          ? 'Confirmă instalarea în fereastra Android.'
+          : r == 'permission'
+              ? 'Permite „Instalare aplicații necunoscute” pentru MySchedule și apasă din nou.'
+              : r);
+    } catch (_) {
+      setState(() => _updateMsg = 'Nu pot verifica acum (internet?).');
+    }
   }
 
   @override
@@ -26,6 +143,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
       children: [
+        _syncSection(context),
+        const SizedBox(height: 24),
         Text(
           'Semestru',
           style: Theme.of(

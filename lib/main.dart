@@ -4,6 +4,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:home_widget/home_widget.dart';
 import 'services/app_state.dart';
+import 'services/background_sync.dart';
+import 'services/update_service.dart';
 import 'services/notification_service.dart';
 import 'services/storage_service.dart';
 import 'screens/today_screen.dart';
@@ -22,6 +24,9 @@ Future<void> main() async {
     notifications: notifications,
   );
   await state.load();
+  try {
+    await registerBackgroundSync();
+  } catch (_) {}
   runApp(MyScheduleApp(state: state));
 }
 
@@ -69,19 +74,76 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int index = 0;
   StreamSubscription<Uri?>? _widgetClickSubscription;
   @override
   void initState() {
     super.initState();
     widget.state.addListener(_refresh);
+    WidgetsBinding.instance.addObserver(this);
     _bindWidgetLaunch();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkUpdate());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) widget.state.syncNow();
+  }
+
+  Future<void> _checkUpdate() async {
+    UpdateInfo? info;
+    try {
+      info = await UpdateService.check();
+    } catch (_) {
+      return;
+    }
+    if (info == null || !mounted) return;
+    final u = info;
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Versiune nouă MySchedule'),
+        content: Text(
+          'Este disponibilă versiunea ${u.versionName} (build ${u.versionCode}).'
+          '${u.notes.isEmpty ? '' : '\n\n${u.notes}'}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Mai târziu'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Actualizează'),
+          ),
+        ],
+      ),
+    );
+    if (go != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Se descarcă actualizarea…')),
+    );
+    final r = await UpdateService.install(u.url);
+    if (r == 'permission') {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Permite „Instalare aplicații necunoscute” pentru MySchedule, apoi apasă din nou Actualizează în Setări.',
+          ),
+          duration: Duration(seconds: 8),
+        ),
+      );
+    } else if (r != 'ok') {
+      messenger.showSnackBar(SnackBar(content: Text(r)));
+    }
   }
 
   @override
   void dispose() {
     widget.state.removeListener(_refresh);
+    WidgetsBinding.instance.removeObserver(this);
     _widgetClickSubscription?.cancel();
     super.dispose();
   }
