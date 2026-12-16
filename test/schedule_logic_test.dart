@@ -266,4 +266,25 @@ void main() {
     expect(restored.role, ExamRole.titular);
     expect(restored.date, DateTime(2027, 1, 25));
   });
+
+  test('vacation weeks are not counted (UGAL 2026-2027)', () {
+    final sem = SemesterSettings(
+      startDate: DateTime(2026, 9, 28),
+      endDate: DateTime(2027, 1, 22),
+      weekOneIsOdd: true,
+      defaultNotificationMinutes: 10,
+      holidayPeriods: [
+        HolidayPeriod(
+          name: 'Vacanța de iarnă',
+          startDate: DateTime(2026, 12, 19),
+          endDate: DateTime(2027, 1, 10),
+        ),
+      ],
+    );
+    expect(ScheduleLogic.weekNumber(DateTime(2026, 12, 16), sem), 12);
+    expect(ScheduleLogic.weekNumber(DateTime(2027, 1, 11), sem), 13);
+    expect(ScheduleLogic.weekNumber(DateTime(2027, 1, 18), sem), 14);
+    expect(ScheduleLogic.isOddWeek(DateTime(2027, 1, 14), sem), true);
+  });
 }
+

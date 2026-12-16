@@ -48,7 +48,23 @@ class ScheduleLogic {
       currentMonday.month,
       currentMonday.day,
     );
-    return currentCalendarDay.difference(firstCalendarDay).inDays ~/ 7 + 1;
+    final raw = currentCalendarDay.difference(firstCalendarDay).inDays ~/ 7;
+    // Săptămânile de vacanță întregi (luni–vineri libere) nu se numără, ca în
+    // structura anului universitar: după vacanța de iarnă continuă numerotarea.
+    var skipped = 0;
+    for (var i = 0; i < raw; i++) {
+      final monday = DateTime(firstMonday.year, firstMonday.month, firstMonday.day + i * 7);
+      var allOff = true;
+      for (var d = 0; d < 5; d++) {
+        final day = DateTime(monday.year, monday.month, monday.day + d);
+        if (holidayForDate(day, semester) == null) {
+          allOff = false;
+          break;
+        }
+      }
+      if (allOff) skipped++;
+    }
+    return raw - skipped + 1;
   }
 
   static bool isOddWeek(DateTime date, SemesterSettings semester) {
