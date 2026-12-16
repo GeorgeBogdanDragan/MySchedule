@@ -49,13 +49,13 @@ class _SpecialEditorScreenState extends State<SpecialEditorScreen> {
     start = s?.startMinutes ?? 9 * 60;
     end = s?.endMinutes ?? 11 * 60;
     kind = s?.kind ?? widget.initialKind;
-    role = s?.role ?? (isEvaluation(kind) ? ExamRole.titular : ExamRole.none);
+    role = s?.role ?? (isEvaluationKindOf(kind) ? ExamRole.titular : ExamRole.none);
     notify = s?.notificationMinutes ?? widget.state.semester.defaultNotificationMinutes;
   }
 
   @override
   Widget build(BuildContext context) {
-    final eval = isEvaluation(kind);
+    final eval = isEvaluationKindOf(kind);
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.existing == null ? 'Activitate nouă' : 'Modifică activitatea'),
@@ -81,8 +81,8 @@ class _SpecialEditorScreenState extends State<SpecialEditorScreen> {
                   .toList(),
               onChanged: (v) => setState(() {
                 kind = v!;
-                if (!isEvaluation(kind)) role = ExamRole.none;
-                if (isEvaluation(kind) && role == ExamRole.none) role = ExamRole.titular;
+                if (!isEvaluationKindOf(kind)) role = ExamRole.none;
+                if (isEvaluationKindOf(kind) && role == ExamRole.none) role = ExamRole.titular;
               }),
             ),
             if (eval) ...[
@@ -205,7 +205,7 @@ class _SpecialEditorScreenState extends State<SpecialEditorScreen> {
         endMinutes: end,
         title: title.text.trim(),
         kind: kind,
-        role: isEvaluation(kind) ? role : ExamRole.none,
+        role: isEvaluationKindOf(kind) ? role : ExamRole.none,
         specialization: spec.text.trim(),
         studyYear: year.text.trim(),
         room: room.text.trim(),

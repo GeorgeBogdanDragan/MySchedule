@@ -18,7 +18,7 @@ String hm(DateTime d) => ScheduleLogic.hhmm(d.hour * 60 + d.minute);
 
 Color accentFor(Occurrence o) => switch (o.source) {
   OccurrenceSource.special =>
-    o.special != null && isEvaluation(o.special!.kind) ? msExam : msPurple,
+    o.special != null && isEvaluationKindOf(o.special!.kind) ? msExam : msPurple,
   OccurrenceSource.calendar => msCalendar,
   OccurrenceSource.weekly => msPurple,
 };

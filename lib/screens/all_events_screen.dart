@@ -37,8 +37,8 @@ class AllEventsScreen extends StatelessWidget {
             (sp) => ListTile(
               contentPadding: const EdgeInsets.symmetric(vertical: 4),
               leading: Icon(
-                isEvaluation(sp.kind) ? Icons.assignment_turned_in_outlined : Icons.event_note_outlined,
-                color: isEvaluation(sp.kind) ? msExam : msPurple,
+                isEvaluationKindOf(sp.kind) ? Icons.assignment_turned_in_outlined : Icons.event_note_outlined,
+                color: isEvaluationKindOf(sp.kind) ? msExam : msPurple,
               ),
               title: Text(sp.title, style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text(
