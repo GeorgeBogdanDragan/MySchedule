@@ -5,16 +5,21 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/class_event.dart';
 import '../models/semester_settings.dart';
+import '../models/special_event.dart';
 
 /// Orarul complet, așa cum se păstrează în cloud.
 class ScheduleSnapshot {
   final List<ClassEvent> events;
   final SemesterSettings semester;
+  final List<SpecialEvent> specials;
+  final List<ClassException> exceptions;
   final String updatedAt;
 
   const ScheduleSnapshot({
     required this.events,
     required this.semester,
+    this.specials = const [],
+    this.exceptions = const [],
     required this.updatedAt,
   });
 }
@@ -100,6 +105,14 @@ class SyncService {
           : SemesterSettings.fromJson(
               Map<String, dynamic>.from(d['semester'] as Map),
             ),
+      specials: (d['specials'] as List<dynamic>? ?? const [])
+          .map((e) => SpecialEvent.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList(),
+      exceptions: (d['exceptions'] as List<dynamic>? ?? const [])
+          .map(
+            (e) => ClassException.fromJson(Map<String, dynamic>.from(e as Map)),
+          )
+          .toList(),
       updatedAt: map['updated_at'] as String? ?? '',
     );
   }
@@ -108,8 +121,10 @@ class SyncService {
   Future<String> push(
     String key,
     List<ClassEvent> events,
-    SemesterSettings semester,
-  ) async {
+    SemesterSettings semester, {
+    List<SpecialEvent> specials = const [],
+    List<ClassException> exceptions = const [],
+  }) async {
     final r = await http
         .post(
           Uri.parse('$supabaseUrl/rest/v1/rpc/ms_put'),
@@ -120,6 +135,8 @@ class SyncService {
               'version': 1,
               'events': events.map((e) => e.toJson()).toList(),
               'semester': semester.toJson(),
+              'specials': specials.map((e) => e.toJson()).toList(),
+              'exceptions': exceptions.map((e) => e.toJson()).toList(),
             },
           }),
         )

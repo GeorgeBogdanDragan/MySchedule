@@ -29,12 +29,24 @@ void callbackDispatcher() {
       final storage = StorageService();
       await storage.saveEvents(remote.events);
       await storage.saveSemester(remote.semester);
+      await storage.saveSpecials(remote.specials);
+      await storage.saveExceptions(remote.exceptions);
       await sync.setStamp(remote.updatedAt);
       await sync.markSynced();
-      await WidgetService.sync(remote.events, remote.semester);
+      await WidgetService.sync(
+        remote.events,
+        remote.semester,
+        specials: remote.specials,
+        exceptions: remote.exceptions,
+      );
       final notifications = NotificationService();
       await notifications.initialize(requestPermission: false);
-      await notifications.rescheduleAll(remote.events, remote.semester);
+      await notifications.rescheduleAll(
+        remote.events,
+        remote.semester,
+        specials: remote.specials,
+        exceptions: remote.exceptions,
+      );
       return true;
     } catch (_) {
       return false;

@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../services/app_state.dart';
 import '../services/schedule_logic.dart';
-import '../widgets/event_card.dart';
-import 'event_editor_screen.dart';
+import '../widgets/occurrence_widgets.dart';
 
 class WeekScreen extends StatefulWidget {
   final AppState state;
@@ -67,64 +66,48 @@ class _WeekScreenState extends State<WeekScreen> {
           ),
         ),
         Expanded(
-          child: ListView.builder(
+          child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-            itemCount: 5,
-            itemBuilder: (_, i) {
-              final date = monday.add(Duration(days: i));
-              final events = ScheduleLogic.eventsForDate(
-                date,
-                widget.state.events,
-                widget.state.semester,
-              );
-              final holiday = ScheduleLogic.holidayForDate(
-                date,
-                widget.state.semester,
-              );
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      DateFormat('EEEE, d MMMM', 'ro_RO').format(date),
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    if (events.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: Text(
-                          holiday == null
-                              ? 'Liber'
-                              : 'Zi liberă • ${holiday.name}',
-                        ),
-                      ),
-                    ...events.map(
-                      (e) => EventCard(
-                        event: e,
-                        onTap: () async {
-                          await Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => EventEditorScreen(
-                                state: widget.state,
-                                existing: e,
-                              ),
-                            ),
-                          );
-                          setState(() {});
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
+            children: [
+              for (var i = 0; i < 7; i++)
+                ..._day(context, monday.add(Duration(days: i)), i),
+            ],
           ),
         ),
       ],
     );
+  }
+
+  List<Widget> _day(BuildContext context, DateTime date, int i) {
+    final list = widget.state.occurrencesFor(date);
+    final holiday = ScheduleLogic.holidayForDate(date, widget.state.semester);
+    if (i >= 5 && list.isEmpty) return [];
+    final isToday = ScheduleLogic.dateOnly(DateTime.now()) == date;
+    return [
+      Padding(
+        padding: const EdgeInsets.only(bottom: 8, top: 6),
+        child: Text(
+          DateFormat('EEEE, d MMMM', 'ro_RO').format(date),
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w800,
+            color: isToday ? msPurple : null,
+          ),
+        ),
+      ),
+      if (list.isEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Text(holiday == null ? 'Liber' : 'Zi liberă · ${holiday.name}'),
+        ),
+      ...list.map(
+        (o) => OccurrenceTile(
+          o: o,
+          onTap: () async {
+            await showOccurrenceActions(context, widget.state, o);
+            if (mounted) setState(() {});
+          },
+        ),
+      ),
+    ];
   }
 }

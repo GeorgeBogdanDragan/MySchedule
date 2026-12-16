@@ -4,6 +4,8 @@ import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 import '../models/class_event.dart';
 import '../models/semester_settings.dart';
+import '../models/occurrence.dart';
+import '../models/special_event.dart';
 import 'schedule_logic.dart';
 
 class NotificationService {
@@ -33,38 +35,41 @@ class NotificationService {
 
   Future<void> rescheduleAll(
     List<ClassEvent> events,
-    SemesterSettings semester,
-  ) async {
+    SemesterSettings semester, {
+    List<SpecialEvent> specials = const [],
+    List<ClassException> exceptions = const [],
+  }) async {
     await _plugin.cancelAll();
     final now = DateTime.now();
+    var d = ScheduleLogic.dateOnly(now);
     final start = ScheduleLogic.dateOnly(semester.startDate);
-    final end = ScheduleLogic.dateOnly(semester.endDate);
-
-    for (final event in events.where(
-      (e) => e.notificationEnabled && e.notificationMinutes > 0,
-    )) {
-      var d = start;
-      while (!d.isAfter(end)) {
-        if (ScheduleLogic.occursOn(event, d, semester)) {
-          final classStart = ScheduleLogic.eventDateTime(d, event.startMinutes);
-          final minutes = normalizeNotificationMinutes(
-            event.notificationMinutes,
-          );
-          if (minutes == 0) continue;
-          final notifyAt = classStart.subtract(Duration(minutes: minutes));
-          if (notifyAt.isAfter(now)) {
-            await _scheduleOne(event, notifyAt, d, minutes);
-          }
-        }
-        d = ScheduleLogic.nextDate(d);
+    if (d.isBefore(start)) d = start;
+    final end = ScheduleLogic.horizon(semester, specials);
+    var count = 0;
+    // Android permite cel mult ~500 alarme programate; păstrăm o marjă.
+    while (!d.isAfter(end) && count < 400) {
+      for (final o in ScheduleLogic.occurrencesForDate(
+        d,
+        events,
+        semester,
+        specials: specials,
+        exceptions: exceptions,
+      )) {
+        if (o.cancelled || o.source == OccurrenceSource.calendar) continue;
+        final minutes = normalizeNotificationMinutes(o.notificationMinutes);
+        if (minutes == 0) continue;
+        final notifyAt = o.start.subtract(Duration(minutes: minutes));
+        if (!notifyAt.isAfter(now)) continue;
+        await _scheduleOne(o, notifyAt, minutes);
+        count++;
       }
+      d = ScheduleLogic.nextDate(d);
     }
   }
 
   Future<void> _scheduleOne(
-    ClassEvent event,
+    Occurrence o,
     DateTime notifyAt,
-    DateTime classDate,
     int minutes,
   ) async {
     final scheduled = tz.TZDateTime(
@@ -75,12 +80,16 @@ class NotificationService {
       notifyAt.hour,
       notifyAt.minute,
     );
-
+    final prefix = o.source == OccurrenceSource.special ? '${o.typeLabel}: ' : '';
     await _plugin.zonedSchedule(
-      id: _stableId('${event.id}-${classDate.toIso8601String()}'),
-      title: 'În $minutes minute: ${event.subject}',
-      body:
-          '${ScheduleLogic.hhmm(event.startMinutes)} • ${event.room} • ${event.specialization} ${event.studyYear}',
+      id: _stableId(o.key),
+      title: 'În $minutes minute: $prefix${o.title}',
+      body: [
+        ScheduleLogic.hhmm(o.start.hour * 60 + o.start.minute),
+        if (o.room.isNotEmpty) o.room,
+        if (o.group.isNotEmpty) o.group,
+        if (o.moved) 'mutată',
+      ].join(' • '),
       scheduledDate: scheduled,
       notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(
@@ -92,7 +101,7 @@ class NotificationService {
         ),
       ),
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-      payload: event.id,
+      payload: o.key,
     );
   }
 

@@ -13,6 +13,8 @@ import 'screens/week_screen.dart';
 import 'screens/all_events_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/event_editor_screen.dart';
+import 'screens/special_editor_screen.dart';
+import 'models/special_event.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -88,7 +90,53 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (s == AppLifecycleState.resumed) widget.state.syncNow();
+    if (s == AppLifecycleState.resumed) {
+      widget.state.syncNow();
+      widget.state.refreshCalendar();
+    }
+  }
+
+  Future<void> _add() async {
+    final kind = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.event_repeat),
+              title: const Text('Oră săptămânală'),
+              subtitle: const Text('Curs, seminar, laborator din orar'),
+              onTap: () => Navigator.pop(ctx, 'weekly'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.assignment_turned_in_outlined),
+              title: const Text('Examen sau verificare'),
+              subtitle: const Text('Ca titular sau asistent'),
+              onTap: () => Navigator.pop(ctx, 'exam'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.event_note_outlined),
+              title: const Text('Altă activitate'),
+              subtitle: const Text('Consultații, ședință, susținere...'),
+              onTap: () => Navigator.pop(ctx, 'other'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || kind == null) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => kind == 'weekly'
+            ? EventEditorScreen(state: widget.state)
+            : SpecialEditorScreen(
+                state: widget.state,
+                initialKind: kind == 'exam' ? SpecialKind.exam : SpecialKind.consultation,
+              ),
+      ),
+    );
   }
 
   Future<void> _checkUpdate() async {
@@ -180,13 +228,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       floatingActionButton: index == 3
           ? null
           : FloatingActionButton.extended(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => EventEditorScreen(state: widget.state),
-                ),
-              ),
+              onPressed: _add,
               icon: const Icon(Icons.add),
-              label: const Text('Adaugă oră'),
+              label: const Text('Adaugă'),
             ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: index,

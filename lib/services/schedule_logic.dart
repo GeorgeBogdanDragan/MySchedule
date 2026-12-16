@@ -1,6 +1,8 @@
 import '../models/class_event.dart';
 import '../models/holiday_period.dart';
 import '../models/semester_settings.dart';
+import '../models/occurrence.dart';
+import '../models/special_event.dart';
 
 class SemesterWeekStatus {
   final int weekNumber;
@@ -132,6 +134,123 @@ class ScheduleLogic {
     final list = all.where((e) => occursOn(e, date, semester)).toList();
     list.sort((a, b) => a.startMinutes.compareTo(b.startMinutes));
     return list;
+  }
+
+  static DateTime _at(DateTime day, int minutes) => eventDateTime(day, minutes);
+
+  /// Toate aparițiile dintr-o zi: orele săptămânale (cu excepțiile aplicate),
+  /// activitățile speciale (examene, verificări...) și, opțional, evenimentele
+  /// din calendarul telefonului. Orele anulate apar cu `cancelled = true`.
+  static List<Occurrence> occurrencesForDate(
+    DateTime date,
+    List<ClassEvent> events,
+    SemesterSettings semester, {
+    List<SpecialEvent> specials = const [],
+    List<ClassException> exceptions = const [],
+    List<Occurrence> calendar = const [],
+  }) {
+    final day = dateOnly(date);
+    final key = dayKey(day);
+    final out = <Occurrence>[];
+    final byId = {for (final e in events) e.id: e};
+
+    for (final e in events) {
+      if (!occursOn(e, day, semester)) continue;
+      ClassException? ex;
+      for (final x in exceptions) {
+        if (x.eventId == e.id && dayKey(x.date) == key) {
+          ex = x;
+          break;
+        }
+      }
+      if (ex != null && !ex.cancelled && ex.newDate != null &&
+          dayKey(ex.newDate!) != key) {
+        continue; // mutată în altă zi
+      }
+      final start = ex?.newStartMinutes ?? e.startMinutes;
+      final end = ex?.newEndMinutes ?? e.endMinutes;
+      out.add(_weekly(e, day, start, end, ex));
+    }
+    // Ore mutate din altă zi în ziua aceasta.
+    for (final ex in exceptions) {
+      if (ex.cancelled || ex.newDate == null) continue;
+      if (dayKey(ex.newDate!) != key || dayKey(ex.date) == key) continue;
+      final e = byId[ex.eventId];
+      if (e == null) continue;
+      out.add(_weekly(
+        e,
+        day,
+        ex.newStartMinutes ?? e.startMinutes,
+        ex.newEndMinutes ?? e.endMinutes,
+        ex,
+      ));
+    }
+    for (final s in specials) {
+      if (dayKey(s.date) != key) continue;
+      final role = examRoleLabel(s.role);
+      out.add(Occurrence(
+        key: 'special:${s.id}',
+        start: _at(day, s.startMinutes),
+        end: _at(day, s.endMinutes),
+        title: s.title,
+        typeLabel: role.isEmpty
+            ? specialKindLabel(s.kind)
+            : '${specialKindLabel(s.kind)} · $role',
+        group: [s.specialization, s.studyYear]
+            .where((x) => x.trim().isNotEmpty)
+            .join(' '),
+        room: s.room,
+        notes: s.notes,
+        source: OccurrenceSource.special,
+        special: s,
+        notificationMinutes: s.notificationMinutes,
+      ));
+    }
+    out.addAll(calendar.where((c) => dayKey(c.start) == key));
+    out.sort((a, b) => a.start.compareTo(b.start));
+    return out;
+  }
+
+  static Occurrence _weekly(
+    ClassEvent e,
+    DateTime day,
+    int start,
+    int end,
+    ClassException? ex,
+  ) {
+    final cancelled = ex?.cancelled ?? false;
+    return Occurrence(
+      key: 'weekly:${e.id}:${dayKey(day)}',
+      start: _at(day, start),
+      end: _at(day, end),
+      title: e.subject,
+      typeLabel: activityTypeLabel(e.activityType),
+      group: [e.specialization, e.studyYear]
+          .where((x) => x.trim().isNotEmpty)
+          .join(' '),
+      room: (ex?.newRoom?.trim().isNotEmpty ?? false) ? ex!.newRoom! : e.room,
+      notes: (ex?.note.isNotEmpty ?? false) ? ex!.note : e.notes,
+      source: OccurrenceSource.weekly,
+      event: e,
+      exception: ex,
+      cancelled: cancelled,
+      moved: ex != null && !cancelled,
+      notificationMinutes:
+          e.notificationEnabled ? e.notificationMinutes : 0,
+    );
+  }
+
+  /// Ultima zi pentru care merită calculate apariții: sfârșitul semestrului
+  /// sau ultimul examen programat, dacă e mai târziu.
+  static DateTime horizon(
+    SemesterSettings semester,
+    List<SpecialEvent> specials,
+  ) {
+    var end = dateOnly(semester.endDate);
+    for (final s in specials) {
+      if (s.date.isAfter(end)) end = dateOnly(s.date);
+    }
+    return end;
   }
 
   static bool conflicts(

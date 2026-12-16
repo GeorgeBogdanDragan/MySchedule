@@ -3,6 +3,7 @@ import 'package:myschedule/models/class_event.dart';
 import 'package:myschedule/models/holiday_period.dart';
 import 'package:myschedule/models/semester_settings.dart';
 import 'package:myschedule/services/schedule_logic.dart';
+import 'package:myschedule/models/special_event.dart';
 
 void main() {
   final semester = SemesterSettings(
@@ -204,5 +205,65 @@ void main() {
     expect(normalizeNotificationMinutes(7), 10);
     expect(normalizeNotificationMinutes(10), 10);
     expect(normalizeNotificationMinutes(60), 10);
+  });
+
+  test('exceptions cancel or move a single class, specials appear on their date', () {
+    const event = ClassEvent(
+      id: 'c1',
+      subject: 'Managementul proiectelor',
+      specialization: 'Management',
+      studyYear: 'II',
+      activityType: ActivityType.seminar,
+      weekday: DateTime.monday,
+      startMinutes: 600,
+      endMinutes: 710,
+      room: 'AN 105',
+      weekPattern: WeekPattern.every,
+    );
+    final cancelled = ScheduleLogic.occurrencesForDate(
+      DateTime(2026, 10, 12),
+      [event],
+      semester,
+      exceptions: [
+        ClassException(id: 'x1', eventId: 'c1', date: DateTime(2026, 10, 12), cancelled: true),
+      ],
+    );
+    expect(cancelled.single.cancelled, true);
+
+    final moved = [
+      ClassException(
+        id: 'x2',
+        eventId: 'c1',
+        date: DateTime(2026, 10, 19),
+        newDate: DateTime(2026, 10, 21),
+        newStartMinutes: 840,
+        newEndMinutes: 950,
+        newRoom: 'AN 203',
+      ),
+    ];
+    expect(
+      ScheduleLogic.occurrencesForDate(DateTime(2026, 10, 19), [event], semester, exceptions: moved),
+      isEmpty,
+    );
+    final wed = ScheduleLogic.occurrencesForDate(DateTime(2026, 10, 21), [event], semester, exceptions: moved);
+    expect(wed.single.room, 'AN 203');
+    expect(wed.single.start.hour, 14);
+    expect(wed.single.moved, true);
+
+    final exam = SpecialEvent(
+      id: 's1',
+      date: DateTime(2027, 1, 25),
+      startMinutes: 540,
+      endMinutes: 660,
+      title: 'Quality Management',
+      kind: SpecialKind.exam,
+      role: ExamRole.titular,
+    );
+    final day = ScheduleLogic.occurrencesForDate(DateTime(2027, 1, 25), [event], semester, specials: [exam]);
+    expect(day.single.typeLabel, 'Examen · titular');
+    expect(ScheduleLogic.horizon(semester, [exam]), DateTime(2027, 1, 25));
+    final restored = SpecialEvent.fromJson(exam.toJson());
+    expect(restored.role, ExamRole.titular);
+    expect(restored.date, DateTime(2027, 1, 25));
   });
 }

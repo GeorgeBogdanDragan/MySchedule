@@ -1,7 +1,7 @@
 name: myschedule
 description: Orar universitar personal, offline, cu saptamani pare/impare si notificari locale.
 publish_to: 'none'
-version: 1.2.0+2
+version: 1.3.0+3
 
 environment:
   sdk: '>=3.8.0 <4.0.0'

@@ -4,58 +4,50 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/myschedule_widget_bg"
-    android:gravity="center_vertical"
     android:orientation="vertical">
 
     <TextView
+        android:id="@+id/widget_label"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:maxLines="1"
-        android:text="MySchedule • Următoarea oră"
-        android:textColor="#C8B7FF"
-        android:textSize="11sp" />
+        android:text="URMEAZĂ · AZI"
+        android:textColor="#FFFFFF"
+        android:textSize="11sp"
+        android:textStyle="bold" />
 
     <TextView
         android:id="@+id/widget_time"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
+        android:layout_marginTop="2dp"
         android:text="14:00"
-        android:textColor="#9B7BFF"
-        android:textSize="27sp"
+        android:textColor="#FFFFFF"
+        android:textSize="26sp"
         android:textStyle="bold" />
 
     <TextView
         android:id="@+id/widget_subject"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:ellipsize="end"
         android:maxLines="2"
-        android:text="Management strategic"
+        android:text="Analiza datelor cu PLS-SEM"
         android:textColor="#FFFFFF"
         android:textSize="14sp"
         android:textStyle="bold" />
 
     <TextView
         android:id="@+id/widget_room"
-        android:layout_width="match_parent"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
+        android:background="@drawable/myschedule_pill_bg"
         android:ellipsize="end"
         android:maxLines="1"
-        android:text="📍 D03"
-        android:textColor="#BCA7FF"
-        android:textSize="12sp" />
-
-    <TextView
-        android:id="@+id/widget_countdown"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="5dp"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:text="Începe în 6 min"
-        android:textColor="#A98CFF"
-        android:textSize="11sp" />
+        android:text="Lab 2"
+        android:textColor="#4A2BC2"
+        android:textSize="12sp"
+        android:textStyle="bold" />
 </LinearLayout>

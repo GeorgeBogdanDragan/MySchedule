@@ -4,6 +4,8 @@ import 'package:home_widget/home_widget.dart';
 
 import '../models/class_event.dart';
 import '../models/semester_settings.dart';
+import '../models/occurrence.dart';
+import '../models/special_event.dart';
 import 'schedule_logic.dart';
 
 class WidgetService {
@@ -23,30 +25,43 @@ class WidgetService {
 
   static Future<void> sync(
     List<ClassEvent> events,
-    SemesterSettings semester,
-  ) async {
+    SemesterSettings semester, {
+    List<SpecialEvent> specials = const [],
+    List<ClassException> exceptions = const [],
+    List<Occurrence> calendar = const [],
+  }) async {
     final now = DateTime.now();
-    final semesterStart = ScheduleLogic.dateOnly(semester.startDate);
-    final semesterEnd = ScheduleLogic.dateOnly(semester.endDate);
     var day = ScheduleLogic.dateOnly(now);
+    final semesterStart = ScheduleLogic.dateOnly(semester.startDate);
     if (day.isBefore(semesterStart)) day = semesterStart;
+    final end = ScheduleLogic.horizon(semester, specials);
+    final lastCalendar = calendar.isEmpty
+        ? end
+        : calendar.map((c) => ScheduleLogic.dateOnly(c.start)).reduce(
+            (a, b) => a.isAfter(b) ? a : b,
+          );
+    final until = lastCalendar.isAfter(end) ? lastCalendar : end;
 
     final occurrences = <Map<String, dynamic>>[];
-    while (!day.isAfter(semesterEnd) && occurrences.length < 180) {
-      for (final event in ScheduleLogic.eventsForDate(day, events, semester)) {
-        final start = ScheduleLogic.eventDateTime(day, event.startMinutes);
-        final end = ScheduleLogic.eventDateTime(day, event.endMinutes);
-        if (!end.isAfter(now)) continue;
-
+    while (!day.isAfter(until) && occurrences.length < 200) {
+      for (final o in ScheduleLogic.occurrencesForDate(
+        day,
+        events,
+        semester,
+        specials: specials,
+        exceptions: exceptions,
+        calendar: calendar,
+      )) {
+        if (o.cancelled || !o.end.isAfter(now)) continue;
         occurrences.add({
-          'id': event.id,
-          'subject': event.subject,
-          'specialization': event.specialization,
-          'studyYear': event.studyYear,
-          'activityType': event.activityType.name,
-          'room': event.room,
-          'startEpoch': start.millisecondsSinceEpoch,
-          'endEpoch': end.millisecondsSinceEpoch,
+          'subject': o.title,
+          'type': o.typeLabel,
+          'group': o.group,
+          'room': o.room,
+          'source': o.source.name,
+          'moved': o.moved,
+          'startEpoch': o.start.millisecondsSinceEpoch,
+          'endEpoch': o.end.millisecondsSinceEpoch,
         });
       }
       day = ScheduleLogic.nextDate(day);

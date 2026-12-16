@@ -5,6 +5,7 @@ import '../models/semester_settings.dart';
 import '../services/app_state.dart';
 import '../services/widget_service.dart';
 import '../services/update_service.dart';
+import '../services/calendar_service.dart';
 
 class SettingsScreen extends StatefulWidget {
   final AppState state;
@@ -19,6 +20,114 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _keyCtrl = TextEditingController();
   String _updateMsg = '';
   int _build = 0;
+  bool _calPerm = false;
+  List<DeviceCalendar> _cals = [];
+  List<String> _readIds = [];
+  String? _exportId;
+  String _calMsg = '';
+
+  Future<void> _loadCalendars() async {
+    final c = widget.state.calendar;
+    _calPerm = await c.hasPermission();
+    _readIds = await c.readIds();
+    _exportId = await c.exportId();
+    if (_calPerm) {
+      try {
+        _cals = await c.calendars();
+      } catch (_) {
+        _cals = [];
+      }
+    }
+    if (mounted) setState(() {});
+  }
+
+  Widget _calendarSection(BuildContext context) {
+    final c = widget.state.calendar;
+    final writable = _cals.where((x) => x.writable).toList();
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.calendar_month_outlined),
+                const SizedBox(width: 8),
+                Text(
+                  'Google Calendar',
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Folosește calendarele de pe telefon. Ședințele și întâlnirile tale apar în Azi și în widget, lângă ore.',
+            ),
+            const SizedBox(height: 12),
+            if (!_calPerm)
+              FilledButton.icon(
+                onPressed: () async {
+                  final ok = await c.requestPermission();
+                  if (!ok) {
+                    setState(() => _calMsg = 'Permisiunea a fost refuzată. O poți da din Setările Android → Aplicații → MySchedule.');
+                    return;
+                  }
+                  await _loadCalendars();
+                },
+                icon: const Icon(Icons.lock_open),
+                label: const Text('Permite accesul la calendar'),
+              )
+            else ...[
+              const Text('Arată evenimentele din:', style: TextStyle(fontWeight: FontWeight.w700)),
+              ..._cals.map(
+                (cal) => CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _readIds.contains(cal.id),
+                  title: Text(cal.name),
+                  subtitle: Text(cal.account),
+                  onChanged: (v) async {
+                    final ids = [..._readIds.where((x) => x != cal.id), if (v == true) cal.id];
+                    await c.setReadIds(ids);
+                    setState(() => _readIds = ids);
+                    await widget.state.refreshCalendar();
+                  },
+                ),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: writable.any((x) => x.id == _exportId) ? _exportId : '',
+                decoration: const InputDecoration(labelText: 'Scrie orarul și examenele în calendarul'),
+                items: [
+                  const DropdownMenuItem(value: '', child: Text('Nu scrie în calendar')),
+                  ...writable.map((x) => DropdownMenuItem(value: x.id, child: Text('${x.name} (${x.account})'))),
+                ],
+                onChanged: (v) async {
+                  final old = _exportId;
+                  final id = (v == null || v.isEmpty) ? null : v;
+                  if (old != null && old != id) await c.clearExport(old);
+                  await c.setExportId(id);
+                  setState(() {
+                    _exportId = id;
+                    _calMsg = id == null ? 'Orele scrise anterior au fost șterse din calendar.' : 'Se scrie orarul în calendar…';
+                  });
+                  if (id != null) {
+                    final n = await widget.state.exportToCalendar();
+                    if (mounted) setState(() => _calMsg = 'Am scris $n ore și activități în calendar. Se actualizează singur la fiecare modificare.');
+                  }
+                },
+              ),
+            ],
+            if (_calMsg.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(_calMsg),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -29,6 +138,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     UpdateService.currentBuild().then((b) {
       if (mounted) setState(() => _build = b);
     });
+    _loadCalendars();
   }
 
   void _onState() {
@@ -144,6 +254,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
       children: [
         _syncSection(context),
+        const SizedBox(height: 12),
+        _calendarSection(context),
         const SizedBox(height: 24),
         Text(
           'Semestru',

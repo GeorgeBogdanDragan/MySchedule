@@ -1,7 +1,11 @@
 package ro.myschedule.myschedule
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
 import android.view.View
@@ -10,15 +14,16 @@ import es.antonborri.home_widget.HomeWidgetLaunchIntent
 import es.antonborri.home_widget.HomeWidgetProvider
 import org.json.JSONArray
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import kotlin.math.ceil
 
 private data class WidgetOccurrence(
     val subject: String,
-    val specialization: String,
-    val studyYear: String,
+    val type: String,
+    val group: String,
     val room: String,
+    val moved: Boolean,
     val startEpoch: Long,
     val endEpoch: Long,
 )
@@ -31,146 +36,163 @@ private data class WidgetSemesterDay(
 )
 
 private object MyScheduleWidgetRenderer {
-    fun render(
-        context: Context,
-        widgetData: SharedPreferences,
-        layoutId: Int,
-        isMedium: Boolean,
-    ): RemoteViews {
+    private val ro = Locale("ro", "RO")
+
+    fun render(context: Context, widgetData: SharedPreferences, layoutId: Int, isMedium: Boolean): RemoteViews {
         val views = RemoteViews(context.packageName, layoutId)
         val occurrences = parse(widgetData.getString("myschedule_occurrences", "[]"))
         val now = System.currentTimeMillis()
-        val current = occurrences.firstOrNull { it.endEpoch > now }
-        val semesterDay = parseSemesterDays(
-            widgetData.getString("myschedule_semester_days", "[]"),
-        ).firstOrNull { now >= it.startEpoch && now < it.endEpoch }
+        val upcoming = occurrences.filter { it.endEpoch > now }
+        val current = upcoming.firstOrNull()
+        val next = upcoming.getOrNull(1)
+        val semesterDay = parseSemesterDays(widgetData.getString("myschedule_semester_days", "[]"))
+            .firstOrNull { now >= it.startEpoch && now < it.endEpoch }
 
-        val launchIntent = HomeWidgetLaunchIntent.getActivity(
-            context,
-            MainActivity::class.java,
-            Uri.parse("myschedule://today"),
+        views.setOnClickPendingIntent(
+            R.id.widget_root,
+            HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java, Uri.parse("myschedule://today")),
         )
-        views.setOnClickPendingIntent(R.id.widget_root, launchIntent)
 
         if (isMedium) {
-            views.setTextViewText(R.id.widget_week, semesterDay?.week?.toString() ?: "—")
-            views.setTextViewText(R.id.widget_parity, semesterDay?.parity ?: "")
+            views.setTextViewText(
+                R.id.widget_badge,
+                if (semesterDay != null) "Săpt. ${semesterDay.week} · ${semesterDay.parity}" else "MySchedule",
+            )
         }
 
         if (current == null) {
-            views.setTextViewText(R.id.widget_time, "Liber")
+            views.setTextViewText(R.id.widget_label, "LIBER")
             views.setTextViewText(R.id.widget_subject, widgetData.getString("myschedule_empty_text", "Nicio oră programată"))
             views.setTextViewText(R.id.widget_room, "Deschide MySchedule")
-            views.setTextViewText(R.id.widget_countdown, "")
             if (isMedium) {
                 views.setTextViewText(R.id.widget_meta, "")
-                views.setViewVisibility(R.id.widget_meta, View.GONE)
+                views.setViewVisibility(R.id.widget_next, View.GONE)
+            } else {
+                views.setTextViewText(R.id.widget_time, "—")
             }
             return views
         }
 
-        val timeFormat = SimpleDateFormat("HH:mm", Locale("ro", "RO"))
-        val startText = timeFormat.format(Date(current.startEpoch))
-        val endText = timeFormat.format(Date(current.endEpoch))
-        val inProgress = current.startEpoch <= now
-        val minutesUntil = ceil((current.startEpoch - now) / 60000.0).toInt().coerceAtLeast(0)
+        val running = current.startEpoch <= now
+        val t = SimpleDateFormat("HH:mm", ro)
+        val start = t.format(Date(current.startEpoch))
+        val end = t.format(Date(current.endEpoch))
+        val whenText = if (running) "ACUM" else "URMEAZĂ · " + dayLabel(current.startEpoch, now)
 
-        views.setTextViewText(R.id.widget_time, if (isMedium) "$startText – $endText" else startText)
         views.setTextViewText(R.id.widget_subject, current.subject)
-        views.setTextViewText(R.id.widget_room, "📍 ${current.room}")
-        views.setTextViewText(
-            R.id.widget_countdown,
-            if (inProgress) "În desfășurare" else if (minutesUntil < 60) "Începe în $minutesUntil min" else relativeDay(current.startEpoch),
-        )
+        views.setTextViewText(R.id.widget_room, if (current.room.isBlank()) current.type else current.room)
 
         if (isMedium) {
-            val meta = listOf(current.specialization, current.studyYear)
-                .filter { it.isNotBlank() }
-                .joinToString("  •  ")
+            views.setTextViewText(R.id.widget_label, "$whenText · $start–$end")
+            val meta = listOf(current.type, current.group).filter { it.isNotBlank() }.joinToString(" · ") +
+                if (current.moved) " · mutată" else ""
             views.setTextViewText(R.id.widget_meta, meta)
-            views.setViewVisibility(R.id.widget_meta, if (meta.isBlank()) View.GONE else View.VISIBLE)
+            if (next != null) {
+                val nextDay = if (sameDay(next.startEpoch, current.startEpoch)) "" else dayLabel(next.startEpoch, now).lowercase(ro) + " "
+                val nextText = "Apoi $nextDay${t.format(Date(next.startEpoch))} · ${next.subject}" +
+                    if (next.room.isBlank()) "" else " · ${next.room}"
+                views.setTextViewText(R.id.widget_next, nextText)
+                views.setViewVisibility(R.id.widget_next, View.VISIBLE)
+            } else {
+                views.setViewVisibility(R.id.widget_next, View.GONE)
+            }
+        } else {
+            views.setTextViewText(R.id.widget_label, if (running) "ACUM · PÂNĂ LA $end" else whenText)
+            views.setTextViewText(R.id.widget_time, start)
         }
         return views
     }
 
-    private fun parse(raw: String?): List<WidgetOccurrence> {
-        return try {
-            val array = JSONArray(raw ?: "[]")
-            buildList {
-                for (i in 0 until array.length()) {
-                    val item = array.getJSONObject(i)
-                    add(
-                        WidgetOccurrence(
-                            subject = item.optString("subject", "Oră"),
-                            specialization = item.optString("specialization", ""),
-                            studyYear = item.optString("studyYear", ""),
-                            room = item.optString("room", "—"),
-                            startEpoch = item.optLong("startEpoch", 0L),
-                            endEpoch = item.optLong("endEpoch", 0L),
-                        )
-                    )
-                }
-            }.sortedBy { it.startEpoch }
-        } catch (_: Exception) {
-            emptyList()
-        }
-    }
-
-    private fun parseSemesterDays(raw: String?): List<WidgetSemesterDay> {
-        return try {
-            val array = JSONArray(raw ?: "[]")
-            buildList {
-                for (i in 0 until array.length()) {
-                    val item = array.getJSONObject(i)
-                    add(
-                        WidgetSemesterDay(
-                            startEpoch = item.optLong("startEpoch", 0L),
-                            endEpoch = item.optLong("endEpoch", 0L),
-                            week = item.optInt("week", 0),
-                            parity = item.optString("parity", ""),
-                        )
-                    )
-                }
+    /** Programează o reîmprospătare când se termină sau începe ora afișată. */
+    fun scheduleRefresh(context: Context, widgetData: SharedPreferences) {
+        val now = System.currentTimeMillis()
+        val occ = parse(widgetData.getString("myschedule_occurrences", "[]")).filter { it.endEpoch > now }
+        val first = occ.firstOrNull() ?: return
+        val at = (if (first.startEpoch > now) first.startEpoch else first.endEpoch) + 30_000L
+        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        for (cls in listOf(MyScheduleSmallWidgetProvider::class.java, MyScheduleMediumWidgetProvider::class.java)) {
+            val ids = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, cls))
+            if (ids.isEmpty()) continue
+            val intent = Intent(context, cls).apply {
+                action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
             }
-        } catch (_: Exception) {
-            emptyList()
+            val pi = PendingIntent.getBroadcast(
+                context, cls.name.hashCode(), intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            alarm.set(AlarmManager.RTC, at, pi)
         }
     }
 
-    private fun relativeDay(startEpoch: Long): String {
-        val day = SimpleDateFormat("EEEE, HH:mm", Locale("ro", "RO")).format(Date(startEpoch))
-        return day.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale("ro", "RO")) else it.toString() }
+    private fun sameDay(a: Long, b: Long): Boolean {
+        val x = Calendar.getInstance().apply { timeInMillis = a }
+        val y = Calendar.getInstance().apply { timeInMillis = b }
+        return x.get(Calendar.YEAR) == y.get(Calendar.YEAR) && x.get(Calendar.DAY_OF_YEAR) == y.get(Calendar.DAY_OF_YEAR)
+    }
+
+    private fun dayLabel(epoch: Long, now: Long): String {
+        if (sameDay(epoch, now)) return "AZI"
+        if (sameDay(epoch, now + 24L * 3600 * 1000)) return "MÂINE"
+        return SimpleDateFormat("EEE d MMM", ro).format(Date(epoch)).uppercase(ro)
+    }
+
+    private fun parse(raw: String?): List<WidgetOccurrence> = try {
+        val array = JSONArray(raw ?: "[]")
+        buildList {
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+                add(
+                    WidgetOccurrence(
+                        subject = item.optString("subject", "Oră"),
+                        type = item.optString("type", ""),
+                        group = item.optString("group", ""),
+                        room = item.optString("room", ""),
+                        moved = item.optBoolean("moved", false),
+                        startEpoch = item.optLong("startEpoch", 0L),
+                        endEpoch = item.optLong("endEpoch", 0L),
+                    )
+                )
+            }
+        }.sortedBy { it.startEpoch }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    private fun parseSemesterDays(raw: String?): List<WidgetSemesterDay> = try {
+        val array = JSONArray(raw ?: "[]")
+        buildList {
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+                add(
+                    WidgetSemesterDay(
+                        startEpoch = item.optLong("startEpoch", 0L),
+                        endEpoch = item.optLong("endEpoch", 0L),
+                        week = item.optInt("week", 0),
+                        parity = item.optString("parity", ""),
+                    )
+                )
+            }
+        }
+    } catch (_: Exception) {
+        emptyList()
     }
 }
 
 class MyScheduleSmallWidgetProvider : HomeWidgetProvider() {
-    override fun onUpdate(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray,
-        widgetData: SharedPreferences,
-    ) {
-        appWidgetIds.forEach { widgetId ->
-            appWidgetManager.updateAppWidget(
-                widgetId,
-                MyScheduleWidgetRenderer.render(context, widgetData, R.layout.myschedule_widget_small, false),
-            )
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray, widgetData: SharedPreferences) {
+        appWidgetIds.forEach { id ->
+            appWidgetManager.updateAppWidget(id, MyScheduleWidgetRenderer.render(context, widgetData, R.layout.myschedule_widget_small, false))
         }
+        MyScheduleWidgetRenderer.scheduleRefresh(context, widgetData)
     }
 }
 
 class MyScheduleMediumWidgetProvider : HomeWidgetProvider() {
-    override fun onUpdate(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray,
-        widgetData: SharedPreferences,
-    ) {
-        appWidgetIds.forEach { widgetId ->
-            appWidgetManager.updateAppWidget(
-                widgetId,
-                MyScheduleWidgetRenderer.render(context, widgetData, R.layout.myschedule_widget_medium, true),
-            )
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray, widgetData: SharedPreferences) {
+        appWidgetIds.forEach { id ->
+            appWidgetManager.updateAppWidget(id, MyScheduleWidgetRenderer.render(context, widgetData, R.layout.myschedule_widget_medium, true))
         }
+        MyScheduleWidgetRenderer.scheduleRefresh(context, widgetData)
     }
 }
